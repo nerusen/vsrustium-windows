@@ -1,0 +1,161 @@
+//! The views each search shows (extensionsViewlet.ts context keys and `when` clauses) and the gallery dates.
+
+use super::*;
+
+fn titles(value: &str, has_installed: bool) -> Vec<&'static str> {
+    visible_views(value, has_installed, true).iter().map(|view| view.title).collect()
+}
+
+#[test]
+fn default_views_depend_on_installed_extensions() {
+    assert_eq!(titles("", false), ["Installed", "Popular", "Recommended"]);
+    assert_eq!(titles("", true), ["Installed", "Recommended"]);
+    assert_eq!(titles("@sort:name", true), ["Installed", "Recommended"]);
+    assert_eq!(titles("@sort:updateDate", true), ["Installed"]);
+}
+
+#[test]
+fn searches_pick_their_views() {
+    assert_eq!(titles("yaml", true), ["Marketplace"]);
+    assert_eq!(titles("@popular", true), ["Marketplace"]);
+    assert_eq!(titles("category:themes", true), ["Marketplace"]);
+    assert_eq!(titles("@installed", true), ["Installed"]);
+    assert_eq!(titles("@installed yaml", true), ["Installed"]);
+    assert_eq!(titles("@enabled", true), ["Enabled"]);
+    assert_eq!(titles("@disabled", true), ["Disabled"]);
+    assert_eq!(titles("@outdated", true), ["Available Updates"]);
+    assert_eq!(titles("@updates", true), ["Available Updates", "Recently Updated"]);
+    assert_eq!(titles("@builtin", true), ["Features", "Themes", "Programming Languages"]);
+    assert_eq!(titles("@builtin json", true), ["Builtin"]);
+    assert_eq!(titles("@recommended", true), ["Workspace Recommendations", "Other Recommendations"]);
+    assert_eq!(visible_views("@recommended", true, false).iter().map(|view| view.title).collect::<Vec<_>>(), ["Other Recommendations"]);
+    assert_eq!(titles("@restartrequired", true), ["Restart Required"]);
+    assert_eq!(titles("@contribute:themes", true), ["Installed"]);
+}
+
+#[test]
+fn views_turn_the_search_into_their_query() {
+    let view = |value: &str, title: &str| visible_views(value, false, true).into_iter().find(|view| view.title == title).unwrap().view_query(value);
+    assert_eq!(view("", "Installed"), "@installed");
+    assert_eq!(view("@sort:name", "Installed"), "@sort:name @installed");
+    assert_eq!(view("", "Popular"), "");
+    assert_eq!(view("", "Recommended"), "@recommended:all");
+    assert_eq!(view("@updates", "Available Updates"), "@outdated");
+    assert_eq!(view("@updates", "Recently Updated"), "@recentlyUpdated");
+    assert_eq!(view("@builtin", "Themes"), "@builtin category:themes");
+}
+
+#[test]
+fn reads_gallery_dates() {
+    assert_eq!(iso_millis("1970-01-01T00:00:00.000Z"), Some(0.));
+    assert_eq!(iso_millis("2024-03-01T12:30:15.5Z"), Some(1_709_296_215_500.));
+    assert_eq!(iso_millis("not a date"), None);
+}
+
+/// extensionsViewlet.ts `ExtensionsViewPaneContainer`: the views are panes; an empty `OutdatedExtensionsView`
+/// collapses to its header (`setExpanded(count > 0)`), and a header click stores the expansion in the container's state.
+#[gpui::test]
+fn the_views_are_panes_and_an_empty_outdated_view_collapses(cx: &mut gpui::TestAppContext) {
+    let app_root = std::path::Path::new(env!("VSCODE_SRC")).to_path_buf();
+    let themes = exthost::scan::scan_extension(&app_root.join("extensions/theme-defaults"), true).unwrap();
+    let theme = crate::theme::load_theme(&[themes], "Dark Modern").unwrap();
+    let (sender, messages) = std::sync::mpsc::channel();
+    let (workbench, cx) = cx.add_window_view(|_, cx| {
+        let mut workbench = Workbench::new(theme, app_root.clone(), None, crate::languages::Languages::new(&[]), crate::default_settings(), crate::host_sync::HostSync::new(sender), cx);
+        // An empty window starts without the side bar.
+        workbench.set_part_hidden(crate::workbench::layout::Part::SideBar, false, cx);
+        workbench
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1024.), gpui::px(768.)));
+    workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("workbench.extensions.search", vec![serde_json::json!("@updates")], window, cx)));
+    cx.run_until_parked();
+    let activations: Vec<_> = messages.try_iter().filter(|message| message.method == "$activateByEvent").map(|message| message.args[0].clone()).collect();
+    assert_eq!(activations, ["onCommand:workbench.extensions.search", "onLanguage:plaintext", "onLanguage"], "languageService.ts: the search box's model activates `onLanguage` extensions such as Emmet");
+    let outdated = cx.debug_bounds("pane-header-workbench.views.extensions.searchOutdated").expect("Available Updates is a pane");
+    let recent = cx.debug_bounds("pane-header-workbench.views.extensions.searchRecentlyUpdated").expect("Recently Updated is a pane");
+    assert_eq!(recent.top() - outdated.top(), gpui::px(28.), "the empty Available Updates view is its header");
+    cx.simulate_click(outdated.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    let state = workbench.read_with(cx, |workbench, _| workbench.workspace_storage.lock().unwrap().get("workbench.view.extensions.state").map(str::to_owned));
+    let state: serde_json::Value = serde_json::from_str(&state.expect("the click stores the views' state")).unwrap();
+    assert_eq!(state["workbench.views.extensions.searchOutdated"]["collapsed"], serde_json::json!(false));
+}
+
+/// A gallery icon that arrives redraws the view its row drew in (the side bar's), not the Workbench and with it
+/// every part.
+#[gpui::test]
+fn an_arriving_icon_redraws_the_rows_view_alone(cx: &mut gpui::TestAppContext) {
+    use std::io::{Read, Write};
+    let app_root = std::path::Path::new(env!("VSCODE_SRC")).to_path_buf();
+    let themes = exthost::scan::scan_extension(&app_root.join("extensions/theme-defaults"), true).unwrap();
+    let theme = crate::theme::load_theme(&[themes], "Dark Modern").unwrap();
+    let (workbench, cx) = cx.add_window_view(|_, cx| {
+        let mut workbench = Workbench::new(theme, app_root.clone(), None, crate::languages::Languages::new(&[]), crate::default_settings(), crate::host_sync::HostSync::new(std::sync::mpsc::channel().0), cx);
+        workbench.set_part_hidden(crate::workbench::layout::Part::SideBar, false, cx);
+        workbench
+    });
+    cx.update(|window, cx| drop(window.draw(cx)));
+    cx.run_until_parked();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/icon.png", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0; 1024]).unwrap();
+        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+    });
+    let side_bar = workbench.read_with(cx, |workbench, _| workbench.part_view_entity(crate::workbench::part_view::CachedPart::Grid(crate::workbench::layout::Part::SideBar)).unwrap().clone());
+    let (workbench_notified, side_bar_notified) = (std::rc::Rc::new(std::cell::Cell::new(0)), std::rc::Rc::new(std::cell::Cell::new(0)));
+    let _observers = cx.update(|_, cx| {
+        let (workbench_seen, side_bar_seen) = (workbench_notified.clone(), side_bar_notified.clone());
+        (cx.observe(&workbench, move |_, _| workbench_seen.set(workbench_seen.get() + 1)), cx.observe(&side_bar, move |_, _| side_bar_seen.set(side_bar_seen.get() + 1)))
+    });
+
+    workbench.update(cx, |workbench, cx| workbench.request_extension_icon(&url, side_bar.entity_id(), cx));
+    cx.run_until_parked();
+    server.join().unwrap();
+    assert!(workbench.read_with(cx, |workbench, _| workbench.extensions_viewlet.icons.contains_key(&url)));
+    assert_eq!(side_bar_notified.get(), 1, "the row's view draws the icon");
+    assert_eq!(workbench_notified.get(), 0, "the workbench stays unnotified");
+}
+
+/// extensionsWorkbenchService.ts `toggleApplyExtensionToAllProfiles`: the pack members change scope with the pack,
+/// a language pack among them stays as it is.
+#[gpui::test]
+fn apply_to_all_profiles_toggles_the_pack_and_its_members(cx: &mut gpui::TestAppContext) {
+    let root = std::env::temp_dir().join(format!("apply-to-all-profiles-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let user = UserExtensions::new(root.join("extensions"), "1.147.0");
+    let manifests = [
+        ("pack", serde_json::json!({ "extensionPack": ["port.member", "port.de"] })),
+        ("member", serde_json::json!({})),
+        ("de", serde_json::json!({ "contributes": { "localizations": [{ "languageId": "de" }] } })),
+    ];
+    for (name, extra) in manifests {
+        let folder = root.join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut manifest = serde_json::json!({ "name": name, "publisher": "port", "version": "1.0.0", "engines": { "vscode": "^1.80.0" } });
+        manifest.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        std::fs::write(folder.join("package.json"), manifest.to_string()).unwrap();
+        user.install_folder(&folder).unwrap();
+    }
+    let app_root = std::path::Path::new(env!("VSCODE_SRC")).to_path_buf();
+    let themes = exthost::scan::scan_extension(&app_root.join("extensions/theme-defaults"), true).unwrap();
+    let theme = crate::theme::load_theme(&[themes], "Dark Modern").unwrap();
+    let (workbench, cx) = cx.add_window_view(|_, cx| {
+        let mut workbench = Workbench::new(theme, app_root.clone(), None, crate::languages::Languages::new(&[]), crate::default_settings(), crate::host_sync::HostSync::new(std::sync::mpsc::channel().0), cx);
+        workbench.extensions_viewlet.user = Some(user.clone_for_profile());
+        workbench.rescan_installed_extensions();
+        workbench
+    });
+    let scoped = |workbench: &Workbench| {
+        let mut scoped: Vec<_> = workbench.extensions_viewlet.installed.iter().filter(|extension| extension.description["isApplicationScoped"] == true).map(|extension| extension.id.to_lowercase()).collect();
+        scoped.sort();
+        scoped
+    };
+    assert_eq!(workbench.read_with(cx, |workbench, _| scoped(workbench)), ["port.de"]);
+    workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("workbench.extensions.action.toggleApplyToAllProfiles", vec![serde_json::json!("port.pack")], window, cx)));
+    assert_eq!(workbench.read_with(cx, |workbench, _| scoped(workbench)), ["port.de", "port.member", "port.pack"]);
+    workbench.update_in(cx, |workbench, window, cx| drop(workbench.execute_command("workbench.extensions.action.toggleApplyToAllProfiles", vec![serde_json::json!("port.pack")], window, cx)));
+    assert_eq!(workbench.read_with(cx, |workbench, _| scoped(workbench)), ["port.de"]);
+    std::fs::remove_dir_all(&root).unwrap();
+}
