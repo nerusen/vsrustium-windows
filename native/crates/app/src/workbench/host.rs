@@ -355,7 +355,7 @@ pub(super) fn open_command_line_window(path: Option<PathBuf>, mut files: FilesTo
 }
 
 /// Keep the current window alive until its workspace replacement has opened successfully.
-pub(super) fn open_workspace_before_closing(request: WindowRequest, previous: gpui::WeakEntity<Workbench>, cx: &mut App) {
+pub(super) fn open_workspace_before_closing(request: WindowRequest, previous: gpui::AnyWindowHandle, cx: &mut App) {
     #[cfg(not(test))]
     let opened: anyhow::Result<()> = crate::open_window(request, cx).map(|_| ());
     #[cfg(test)]
@@ -367,7 +367,7 @@ pub(super) fn open_workspace_before_closing(request: WindowRequest, previous: gp
         eprintln!("[windows] opening a replacement workspace window: {error:#}");
         return;
     }
-    if let Some(previous) = previous.upgrade() {
+    if let Some(previous) = previous.downcast::<Workbench>() {
         let _ = previous.update(cx, |workbench, window, cx| workbench.close_window(window, cx));
     }
 }

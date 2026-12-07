@@ -167,7 +167,7 @@ impl Workbench {
                     ui: Some(crate::windows_state::ui_state(window, cx)),
                     ..Default::default()
                 };
-                let previous = cx.entity().downgrade();
+                let previous = window.window_handle();
                 cx.defer(move |cx| super::host::open_workspace_before_closing(request, previous, cx));
             } else {
                 self.relaunch(ShutdownReason::Load, Some(path), files.take().unwrap_or_default(), window, cx);
