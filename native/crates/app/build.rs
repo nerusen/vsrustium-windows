@@ -31,6 +31,15 @@ fn main() {
         embed_info_plist();
         render_app_icons();
     }
+    #[cfg(windows)]
+    {
+        let icon = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../port/AppIcon.ico");
+        println!("cargo::rerun-if-changed={}", icon.display());
+        winres::WindowsResource::new()
+            .set_icon(icon.to_str().expect("the app icon path is valid UTF-8"))
+            .compile()
+            .expect("embedding the Windows app icon");
+    }
 }
 
 /// An unbundled executable takes CFBundleName from its `__TEXT,__info_plist` section: the app menu and the Dock

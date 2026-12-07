@@ -135,6 +135,20 @@ fn default_location(path: Option<&Path>) -> (Option<PathBuf>, Option<String>) {
     (directory, path.file_name().map(|name| name.to_string_lossy().into_owned()))
 }
 
+#[cfg(any(target_os = "windows", test))]
+fn normalize_windows_path(path: PathBuf) -> PathBuf {
+    let Some(path) = path.to_str() else { return path };
+    let unc_prefix = r"\\?\UNC\";
+    if path.get(..unc_prefix.len()).is_some_and(|prefix| prefix.eq_ignore_ascii_case(unc_prefix)) {
+        return PathBuf::from(format!(r"\\{}", &path[unc_prefix.len()..]));
+    }
+    let long_path_prefix = r"\\?\";
+    if path.get(..long_path_prefix.len()).is_some_and(|prefix| prefix.eq_ignore_ascii_case(long_path_prefix)) {
+        return PathBuf::from(&path[long_path_prefix.len()..]);
+    }
+    PathBuf::from(path)
+}
+
 /// `mnemonicButtonLabel` on macOS: `&&` marks a mnemonic, which mac buttons do not show.
 #[cfg(target_os = "macos")]
 pub fn strip_mnemonic(label: &str) -> String {
@@ -171,6 +185,13 @@ mod tests {
         assert_eq!(default_location(Some(&folder)), (Some(folder.clone()), None));
         assert_eq!(default_location(Some(&folder.join("no-such-file.txt"))), (Some(folder), Some("no-such-file.txt".to_owned())));
         assert_eq!(default_location(Some(Path::new("name.txt"))), (None, Some("name.txt".to_owned())));
+    }
+
+    #[test]
+    fn windows_dialog_paths_drop_extended_length_prefixes() {
+        assert_eq!(normalize_windows_path(PathBuf::from(r"\\?\C:\Users\me\project")), PathBuf::from(r"C:\Users\me\project"));
+        assert_eq!(normalize_windows_path(PathBuf::from(r"\\?\UNC\server\share\project")), PathBuf::from(r"\\server\share\project"));
+        assert_eq!(normalize_windows_path(PathBuf::from(r"C:\Users\me\project")), PathBuf::from(r"C:\Users\me\project"));
     }
 
     #[test]

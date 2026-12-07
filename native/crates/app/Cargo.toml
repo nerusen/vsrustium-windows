@@ -101,6 +101,9 @@ xkbcommon = { version = "0.8", features = ["x11"] }
 regex = "1"
 serde_json.workspace = true
 
+[target.'cfg(target_os = "windows")'.build-dependencies]
+winres = "0.1"
+
 [dev-dependencies]
 exthost = { path = "../exthost", features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }

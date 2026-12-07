@@ -354,6 +354,24 @@ pub(super) fn open_command_line_window(path: Option<PathBuf>, mut files: FilesTo
     });
 }
 
+/// Keep the current window alive until its workspace replacement has opened successfully.
+pub(super) fn open_workspace_before_closing(request: WindowRequest, previous: gpui::WeakEntity<Workbench>, cx: &mut App) {
+    #[cfg(not(test))]
+    let opened: anyhow::Result<()> = crate::open_window(request, cx).map(|_| ());
+    #[cfg(test)]
+    let opened: anyhow::Result<()> = {
+        tests::open_request_window(request, cx);
+        Ok(())
+    };
+    if let Err(error) = opened {
+        eprintln!("[windows] opening a replacement workspace window: {error:#}");
+        return;
+    }
+    if let Some(previous) = previous.upgrade() {
+        let _ = previous.update(cx, |workbench, window, cx| workbench.close_window(window, cx));
+    }
+}
+
 /// extensionHostDebugIpc.ts and windowsMainService.ts `openExtensionDevelopmentHostWindow`: the window on the same
 /// extension path reloads with the new debug flags, else a new window opens on the arguments' folder and files.
 pub(super) fn open_extension_development_host_window(args: &[String], cx: &mut App) -> anyhow::Result<()> {

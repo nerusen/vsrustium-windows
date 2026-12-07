@@ -26,6 +26,29 @@ fn empty_window(cx: &mut TestAppContext) -> (gpui::Entity<Workbench>, gpui::AnyW
     (workbench, vcx.update(|window, _| window.window_handle()))
 }
 
+#[gpui::test]
+fn opening_a_folder_from_the_last_empty_window_opens_its_replacement_first(cx: &mut TestAppContext) {
+    let (previous, window) = empty_window(cx);
+    let dir = std::env::temp_dir().join(format!("vsrustium-open-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cx = &mut VisualTestContext::from_window(window, cx);
+    previous.update_in(cx, |workbench, window, cx| {
+        workbench.open_window(vec![crate::workbench::workspace_actions::Openable::Workspace(dir.clone())], None, false, window, cx);
+    });
+    cx.run_until_parked();
+
+    let workspaces: Vec<_> = cx
+        .windows()
+        .into_iter()
+        .filter_map(|handle| handle.downcast::<Workbench>())
+        .filter_map(|handle| handle.read_with(cx, |workbench, _| workbench.workspace().map(|workspace| workspace.folders[0].path.clone())).ok().flatten())
+        .collect();
+    assert_eq!(workspaces, [dir.clone()]);
+    assert_eq!(cx.windows().len(), 1, "the previous empty window closes after its replacement opens");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// rawDebugSession.ts `launchVsCode`: js-debug's `launchVSCode` opens an extension development window with the
 /// debug flags, and the adapter hears it opened.
 #[gpui::test]

@@ -7,6 +7,7 @@
     Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer version of VSRustium is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="mszip" MaximumUncompressedMediaSize="200" />
+    <Icon Id="VSRustiumIcon" SourceFile="$(var.AppIconPath)" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="$(var.InstallFolderName)" />
@@ -19,7 +20,9 @@
             Id="VSRustiumStartMenuShortcut"
             Name="$(var.ProductName)"
             Target="[INSTALLFOLDER]vsrustium.exe"
-            WorkingDirectory="INSTALLFOLDER" />
+            WorkingDirectory="INSTALLFOLDER"
+            Icon="VSRustiumIcon"
+            IconIndex="0" />
           <RemoveFolder Id="RemoveStartMenuFolder" On="uninstall" />
           <RegistryValue
             Root="HKLM"
@@ -32,9 +35,29 @@
       </Directory>
     </StandardDirectory>
 
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="*">
+        <Shortcut
+          Id="VSRustiumDesktopShortcut"
+          Name="$(var.ProductName)"
+          Target="[INSTALLFOLDER]vsrustium.exe"
+          WorkingDirectory="INSTALLFOLDER"
+          Icon="VSRustiumIcon"
+          IconIndex="0" />
+        <RegistryValue
+          Root="HKLM"
+          Key="Software\VSRustium\Installer"
+          Name="DesktopShortcut"
+          Type="integer"
+          Value="1"
+          KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
     <Feature Id="Complete" Title="$(var.ProductName)" Level="1">
       <Files Include="$(var.PayloadDir)\**" Directory="INSTALLFOLDER" />
       <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
     </Feature>
   </Package>
 </Wix>

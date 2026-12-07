@@ -322,6 +322,7 @@ try {
             throw "Sanitized staging is incomplete; missing $file"
         }
     }
+    $appIconPath = Join-Path $shortStage 'vsrustium.exe'
 
     $stats = @{ FileCount = 0; Bytes = [long]0; MaxPathLength = $shortStage.Length }
     Measure-PhysicalTree $shortStage $stats
@@ -336,6 +337,7 @@ try {
         $wxs,
         '-arch', $Architecture,
         '-d', "PayloadDir=$shortStage",
+        '-d', "AppIconPath=$appIconPath",
         '-d', "ProductName=$($product.nameLong)",
         '-d', "Manufacturer=VSRustium contributors",
         '-d', "InstallFolderName=$($product.nameLong)",
@@ -379,6 +381,10 @@ try {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
             throw "MSI is missing a required installed file: $file"
         }
+    }
+    $desktopShortcut = Join-Path $env:PUBLIC "Desktop\$($product.nameLong).lnk"
+    if (-not (Test-Path -LiteralPath $desktopShortcut -PathType Leaf)) {
+        throw "MSI did not create its Desktop shortcut: $desktopShortcut"
     }
 
     & $installedBun --version

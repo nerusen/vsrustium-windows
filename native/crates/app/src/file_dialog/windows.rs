@@ -116,7 +116,7 @@ unsafe fn item_path(item: &IShellItem) -> windows::core::Result<PathBuf> {
     // SAFETY: the name is the shell's allocation, freed once read.
     unsafe {
         let name = item.GetDisplayName(SIGDN_FILESYSPATH)?;
-        let path = PathBuf::from(name.to_hstring().to_os_string());
+        let path = super::normalize_windows_path(PathBuf::from(name.to_hstring().to_os_string()));
         CoTaskMemFree(Some(name.0 as _));
         Ok(path)
     }

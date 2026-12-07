@@ -166,6 +166,8 @@ use theme::load_theme;
 use workbench::Workbench;
 
 fn main() -> anyhow::Result<()> {
+    #[cfg(windows)]
+    install_panic_hook();
     perf::mark("code/didStartMain");
     // electron_main_win.cc: `base::RouteStdioToConsole` unless the CLI started the app with ELECTRON_NO_ATTACH_CONSOLE.
     #[cfg(windows)]
@@ -337,6 +339,22 @@ fn main() -> anyhow::Result<()> {
         }
     });
     Ok(())
+}
+
+#[cfg(windows)]
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|panic| {
+        let path = std::env::var_os("TEMP").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("vsrustium-panic.log");
+        let backtrace = std::backtrace::Backtrace::force_capture();
+        let result = std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut file| {
+            use std::io::Write as _;
+            writeln!(file, "{panic}\n{backtrace}\n")
+        });
+        if let Err(error) = result {
+            eprintln!("Writing panic details to {} failed: {error}", path.display());
+        }
+        eprintln!("{panic}");
+    }));
 }
 
 /// What every window shares: the command line, the folders, the built-in extensions scanned at startup and the

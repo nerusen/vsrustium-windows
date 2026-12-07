@@ -158,6 +158,17 @@ impl Workbench {
                 }
             } else if folder_in_new_window {
                 super::host::open_command_line_window(Some(path), files.take().unwrap_or_default(), CliProfile::default(), cx);
+            } else if self.workspace().is_none()
+                && cx.windows().into_iter().filter(|handle| handle.downcast::<Workbench>().is_some()).count() == 1
+            {
+                let request = crate::WindowRequest {
+                    workspace: Some(config::workspace::Workspace::open(path)),
+                    files: files.take().unwrap_or_default(),
+                    ui: Some(crate::windows_state::ui_state(window, cx)),
+                    ..Default::default()
+                };
+                let previous = cx.entity().downgrade();
+                cx.defer(move |cx| super::host::open_workspace_before_closing(request, previous, cx));
             } else {
                 self.relaunch(ShutdownReason::Load, Some(path), files.take().unwrap_or_default(), window, cx);
             }

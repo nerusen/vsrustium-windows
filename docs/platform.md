@@ -22,7 +22,7 @@ When the split is small, the OS code stays in the portable file as `cfg` functio
 |---|---|---|---|---|
 | Power monitor and sleep blockers | `app/src/power.rs` | CoreGraphics, IOKit | D-Bus: logind, UPower, ScreenSaver | Power requests |
 | Message box with a checkbox | `app/src/dialog.rs` | NSAlert sheet, in the module itself | GTK dialog, `app/src/dialog/linux.rs` | Task dialog, `app/src/dialog/windows.rs` |
-| Open and save dialogs | `app/src/file_dialog.rs` | NSOpenPanel, NSSavePanel | xdg-desktop-portal FileChooser | Common item dialogs |
+| Open and save dialogs | `app/src/file_dialog.rs` | NSOpenPanel, NSSavePanel | xdg-desktop-portal FileChooser | Common item dialogs; returned extended-length paths are normalized |
 | Keyboard layout | `app/src/keyboard_layout.rs` | UCKeyTranslate | The X server's XKB keymap | `app/src/keyboard_layout/windows.rs` |
 | Policies | `app/src/policy.rs` | CFPreferences | A policy file | `app/src/policy/windows.rs` |
 | System-wide keybindings | `app/src/system_wide_keybindings.rs` | Carbon hot keys | X11 key grabs or the GlobalShortcuts portal | `app/src/system_wide_keybindings/windows.rs` |
@@ -32,7 +32,7 @@ When the split is small, the OS code stays in the portable file as `cfg` functio
 | Terminal process | `app/src/terminal/pty.rs` | `openpty` and a child in a new session | The same code |  `app/src/terminal/pty/conpty.rs` |
 | IPC transport | `exthost/src/lib.rs` | Unix socket | Unix socket | `exthost/src/pipe.rs` |
 
-Shared helpers on GPUI's native window: `app/src/dialog.rs::ns_window` (macOS), `app/src/x11.rs` (Linux: the X window id, window manager states), `app/src/win32.rs` (Windows: the HWND). Smaller per-OS branches sit inline in `app/src/main.rs` (the app root, the console), `app/src/workbench/host.rs` (always on top), `app/src/workbench/accessibility.rs` (screen reader and reduced motion), `app/src/accessibility_signals.rs` (the sound player), `app/src/diagnostics.rs` (machine info) and `app/src/app_icon.rs` (the Dock icon, macOS only). `rg -c 'target_os' native/crates/app/src native/crates/exthost/src` lists every file.
+Shared helpers on GPUI's native window: `app/src/dialog.rs::ns_window` (macOS), `app/src/x11.rs` (Linux: the X window id, window manager states), `app/src/win32.rs` (Windows: the HWND). Smaller per-OS branches sit inline in `app/src/main.rs` (the app root, the console and the Windows panic log at `%TEMP%\vsrustium-panic.log`), `app/src/workbench/host.rs` (always on top), `app/src/workbench/accessibility.rs` (screen reader and reduced motion), `app/src/accessibility_signals.rs` (the sound player), `app/src/diagnostics.rs` (machine info) and `app/src/app_icon.rs` (the Dock icon, macOS only). `rg -c 'target_os' native/crates/app/src native/crates/exthost/src` lists every file.
 
 Why each OS uses the API it uses is in `port/notes.md`, "Milestone 23: Linux build" and "Milestone 24: Windows build": the rule is Electron's choice for that OS, then Chromium's, each entry naming the file it follows.
 
