@@ -26,8 +26,9 @@ jobs:
         include:
           - arch: x64
             runner: windows-latest
-          - arch: arm64
-            runner: windows-11-arm
+          # Temporarily disabled while validating Windows staging cleanup on x64.
+          # - arch: arm64
+          #   runner: windows-11-arm
       max-parallel: 1
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240

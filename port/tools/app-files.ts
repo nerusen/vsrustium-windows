@@ -152,7 +152,9 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 					realpathSync(path);
 				} catch (error) {
 					const code = error instanceof Error && 'code' in error ? error.code : undefined;
-					if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+					const removable = code === 'ENOENT' || code === 'ENOTDIR' ||
+						(process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES'));
+					if (!removable) {
 						throw error;
 					}
 					rmSync(path, { recursive: true, force: true });
@@ -164,7 +166,7 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 		}
 	};
 	removeDanglingLinks(app);
-	console.log(`removed ${dangling.length} links to packages that are not shipped`);
+	console.log(`removed ${dangling.length} unresolved links`);
 	return copiedEntries;
 }
 
