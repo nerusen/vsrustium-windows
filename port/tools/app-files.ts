@@ -2,7 +2,7 @@
 // package.json, the extension host bundle, the upstream media the workbench reads,
 // the shipped built-in extensions (port/tools/shipped-files.ts, with port/patches/extensions-*.patch applied) with the
 // packages they and the host resolve, the licenses; and the update feed entries of port/notes.md "Update feed".
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
@@ -45,21 +45,29 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 	const visited = new Set<string>();
 	const copyPackage = (realPath: string) => {
 		const marker = '/node_modules/.pnpm/';
-		const at = realPath.indexOf(marker);
+		const portablePath = realPath.replaceAll('\\', '/');
+		const at = portablePath.indexOf(marker);
 		if (at < 0) {
 			throw new Error(`not a pnpm package: ${realPath}`);
 		}
-		const entryId = realPath.slice(at + marker.length).split('/')[0];
+		const entryId = portablePath.slice(at + marker.length).split('/')[0];
 		if (!copiedEntries.has(entryId)) {
-			const source = realPath.slice(0, at + marker.length) + entryId;
+			const source = portablePath.slice(0, at + marker.length) + entryId;
 			copiedEntries.set(entryId, source);
 			// build/lib/copilot.ts: ripgrep-universal ships the target's binary only.
 			const otherPlatform = new RegExp(`/@vscode/ripgrep-universal/bin/(?!${platform}-${arch}(/|$))`);
 			// build/.moduleignore: of a native module's build only build/Release/*.node ships, not node-gyp's object files.
 			const gypIntermediates = /\/build\/Release\/(obj\.target|\.deps)(\/|$)/;
-			cpSync(source, join(app, 'node_modules/.pnpm', entryId), { recursive: true, verbatimSymlinks: true, filter: source => !otherPlatform.test(source) && !gypIntermediates.test(source) });
+			cpSync(source, join(app, 'node_modules/.pnpm', entryId), {
+				recursive: true,
+				verbatimSymlinks: true,
+				filter: source => {
+					const portable = source.replaceAll('\\', '/');
+					return !otherPlatform.test(portable) && !gypIntermediates.test(portable);
+				},
+			});
 		}
-		return join(app, 'node_modules/.pnpm', realPath.slice(at + marker.length));
+		return join(app, 'node_modules/.pnpm', portablePath.slice(at + marker.length));
 	};
 	// Copies the dependencies of the package at `dir` (a real path) transitively; returns name -> copied path.
 	const copyDependencies = (dir: string, names: string[]) => {
@@ -134,7 +142,28 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 	cpSync(join(root, 'NOTICE.txt'), join(app, 'NOTICE.txt'));
 
 	// A pnpm entry links its dev and peer dependencies too; the ones not copied would dangle.
-	const dangling = (await Bun.$`find ${app} -type l ${['!', '-exec', 'test', '-e', '{}', ';', '-print', '-delete']}`.text()).split('\n').filter(Boolean);
+	const dangling: string[] = [];
+	const removeDanglingLinks = (dir: string) => {
+		for (const entry of readdirSync(dir)) {
+			const path = join(dir, entry);
+			const stat = lstatSync(path);
+			if (stat.isSymbolicLink()) {
+				try {
+					realpathSync(path);
+				} catch (error) {
+					const code = error instanceof Error && 'code' in error ? error.code : undefined;
+					if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+						throw error;
+					}
+					rmSync(path, { recursive: true, force: true });
+					dangling.push(path);
+				}
+			} else if (stat.isDirectory()) {
+				removeDanglingLinks(path);
+			}
+		}
+	};
+	removeDanglingLinks(app);
 	console.log(`removed ${dangling.length} links to packages that are not shipped`);
 	return copiedEntries;
 }
@@ -222,5 +251,5 @@ function resolvePackage(name: string, from: string): string | undefined {
 
 function link(target: string, at: string) {
 	mkdirSync(dirname(at), { recursive: true });
-	symlinkSync(relative(dirname(at), target), at);
+	symlinkSync(relative(dirname(at), target), at, process.platform === 'win32' ? 'dir' : undefined);
 }

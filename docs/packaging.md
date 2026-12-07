@@ -10,6 +10,7 @@ How a build becomes the app a user downloads, and how an installed app replaces 
 | `port/tools/shipped-files.ts` | Which built-in extensions and packages ship. `port/tools/telemetry-source-check` reads the same list, so the check covers what ships. |
 | `port/tools/package-app` | macOS: the bundle around the app folder, Info.plist, the icon, signing, notarization, the update zip, the feed entries. |
 | `port/tools/package-linux` | Linux: the archive folder, the `.tar.gz`, the AppImage (`port/tools/linux/appimage`), the feed entries. |
+| `port/tools/package-windows.ts`, `port/tools/package-windows.ps1`, `port/tools/windows/package.wxs` | Windows: stage the bundled app tree and build, install, smoke-test, and uninstall the self-contained MSI. |
 | `app/src/update.rs` | The update service: states, schedule, the feed check, the download. |
 | `app/src/update/install.rs` | What Squirrel.Mac does upstream: the writable check, verification, the helper that swaps the bundle. |
 | `app/src/update/unattended_restart.rs` | The scheduler that restarts to apply an update while the screen is locked (`unattendedRestartScheduler.ts`). |
@@ -26,7 +27,7 @@ A package is two layers. The inner one is the app folder, which `port/tools/app-
 | `product.json` | `port/tools/app-files.ts::buildProduct`: upstream's `product.json`, then `port/product.json`, then `version`, `quality`, `commit` and `date`. |
 | `out-exthost/bootstrap-exthost.js` | `port/tools/build-exthost`. |
 | `extensions/` | The built extensions folder that `VSCODE_GPUI_EXTENSIONS` names, filtered by `port/tools/shipped-files.ts::shippedBuiltins`, with `port/patches/extensions-*.patch` applied to the copy. |
-| `node_modules/` | The pnpm entries the host bundle and the shipped extension code load, copied whole with their relative links. |
+| `node_modules/` | The pnpm entries the host bundle and shipped extensions load, copied whole with relative links that stay inside the app tree. |
 | Media under `src/vs/` | The upstream files the workbench reads at run time, listed in `copyAppFiles`. |
 | `ThirdPartyNotices.txt`, `LICENSE.txt`, `NOTICE.txt` | Upstream's notices plus the licenses of what the port adds. |
 | `bin/code` (macOS), `bin/<applicationName>` (Linux) | Upstream's `code.sh` with the port's names. |
@@ -39,6 +40,14 @@ The binary finds the app folder by its position: `app/src/product.rs::BUNDLED_AP
 **Invariant:** every native binary in a package has the package's arch. `port/tools/package-app` rebuilds a `.node` of another arch with `node-gyp` and then fails on any Mach-O that `lipo -archs` reports as another arch; `port/tools/package-linux` does the same for ELF files. There are no universal builds.
 
 **Trap:** `port/tools/package-app` fails when `out-exthost` is older than `port/tools/build-exthost`, `port/product.json` or a `port/patches/src-*.patch`. It compares with the port's inputs only, so after a change in `upstream/` run `port/tools/build-exthost` yourself.
+
+## Windows MSI
+
+`.github/workflows/windows.yml` builds on native x64 and ARM64 Windows runners for pushes to `main` or `master`, version tags, and manual dispatch. The composite setup action installs the pinned Rust toolchain, Node, Bun, Zig and the VS Code reference tree; Cargo's Windows build uses the runner's MSVC toolchain and Windows SDK. The workflow pins WiX CLI 5.0.2 and rust-cache, and runs an MSI install/uninstall smoke test before publishing.
+
+`port/tools/package-windows.ts` writes `vsrustium.exe`, `bun.exe` and the complete `resources/app` tree into a clean architecture-specific staging directory. `port/tools/app-files.ts::copyAppFiles` keeps pnpm dependency links relative so the application layout remains relocatable; `port/tools/windows/package.wxs` harvests the stage recursively into `ProgramFiles64Folder` and creates a Start Menu shortcut. The generated MSI is the only published file: the executable is present inside the installed application directory, not uploaded as a separate asset, and no ZIP or other archive is produced.
+
+Version tags and manual dispatches with `release_tag` publish `vsrustium-windows-x64.msi` and/or `vsrustium-windows-arm64.msi` directly to a GitHub Release. A push to a branch builds and verifies the installers without creating a release. Windows remains unsigned; SmartScreen may show a warning. Windows has no update-apply path (`app/src/update.rs::UpdateService`).
 
 ## Signing and notarization
 
@@ -93,12 +102,12 @@ The helper is the app's own executable: `app/src/main.rs` hands `app/src/update/
 
 ## What a release needs
 
-A release is made by hand; `port/notes.md` has the steps ("Update feed", "Publishing a release"). What must be true:
+A macOS release is made by hand; `port/notes.md` has the steps ("Update feed", "Publishing a release"). What must be true:
 
 - `release` in `port/product.json` is bumped, and `port/tools/build-exthost` ran after that.
 - One run of `port/tools/package-app` per arch, with `IDENTITY` and `NOTARIZE=1`, on a machine with a GUI session. `PRERELEASE=1` makes an Insiders build; `TAG` must be the tag the files are uploaded to, because the feed entry's URL names it.
 - A stable release writes both feed entries, a pre-release only the pre-release one (`port/tools/app-files.ts::writeFeedEntries`). Both channels read fixed URLs, so an entry uploaded to the wrong release is an update nobody sees.
-- `.github/workflows/linux.yml` builds the Linux package as an artifact; it does not upload to a release. Publishing a release starts `.github/workflows/update-flake.yml` and `.github/workflows/update-issue-release-options.yml`, which commit to the default branch.
+- `.github/workflows/windows.yml` publishes the self-contained MSI assets on a version-tag push or a manual dispatch with `release_tag`. Linux and macOS application build workflows are currently disabled; the repository-only checks and issue-template release-options automation remain separate.
 
 ## Check a change
 

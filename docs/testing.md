@@ -8,7 +8,7 @@ Builds and tests run on the build machine (the Studio), not on a laptop: `port/t
 
 `port/tools/cargo-test [-p <crate>] [<filter>...]` (default crate `app`) runs `cargo gc test` in `native/` and prints only compile errors, failed tests and the summary lines. It exits non-zero when cargo fails or when the filter matches no test, where `cargo test ... | rg` passes on both. Use it on any machine, through `port/tools/studio` too.
 
-`.github/workflows/ci.yml` runs on each push to `main` and each pull request: the repository checks (`ledger-check`, the tests of `port/tools`, `docs-check`, licenses, advisories), clippy's SAFETY check, `cargo test --workspace` on macOS and Linux, and a smoke run of the dev build on macOS arm64 and Linux x64 (`port/tools/linux/smoke`: the app starts in a window, git and emmet activate, an edit saves to disk). The Linux test jobs are `expected-red` until milestone M23 closes its test gaps; Windows (M24) is paused and runs by hand in `windows.yml`. The checks that need the reference app and a window do not run there.
+`.github/workflows/ci.yml` runs the repository checks (`ledger-check`, the tests of `port/tools`, `docs-check`, licenses, advisories) on pushes to `main` and pull requests. `.github/workflows/windows.yml` builds the Windows app on x64 and ARM64 runners, packages the complete app tree in an MSI, installs it, runs `bun.exe --version` and `vsrustium.exe --version`, then uninstalls it. A version-tag push publishes the MSI assets; a manual run publishes only when `release_tag` is supplied. The macOS/Linux application build and test jobs are disabled; the full Rust test suite and GUI checks remain separate Studio tasks.
 
 The workspace has about 4000 tests. The `app` suite takes about a minute after the build.
 

@@ -105,9 +105,9 @@ Counted from the agent session logs, each call once; cost at OpenRouter list pri
 
 [Releases](https://github.com/rokartur/vsrustium/releases):
 
-- macOS: `darwin-arm64` for Apple silicon, `darwin-x64` for Intel. Signed, notarized, updates itself.
-- Linux: `linux-x64` and `linux-arm64` archives (`.tar.gz`) and AppImages (`.AppImage`), glibc 2.39 or newer: Ubuntu 24.04, Debian 13. A preview: webviews in X11 sessions only (WebKitGTK 4.1), no self-update, the rest in the "M23 Linux" rows of [port/ledger.md](port/ledger.md).
-- Nix: [flake.nix](flake.nix) packages the Linux archives and moves to each release once that release builds ([update-flake.yml](.github/workflows/update-flake.yml)). Run it with `nix run github:rokartur/vsrustium`, or install `packages.<system>.default` from a NixOS or Home Manager configuration.
+- macOS/Linux: older releases may have their existing platform assets; automated application builds are currently disabled.
+- Windows: self-contained x64 and ARM64 `.msi` installers from [Releases](https://github.com/rokartur/vsrustium/releases). The installer bundles `vsrustium.exe`, `bun.exe` and `resources/app`; Windows builds are unsigned.
+- Nix: [flake.nix](flake.nix) packages the last published Linux archives; automatic flake updates are currently disabled with the Linux release workflow. Run it with `nix run github:rokartur/vsrustium`, or install `packages.<system>.default` from a NixOS or Home Manager configuration.
 
 ## Build
 
@@ -122,9 +122,9 @@ bun port/tools/build-exthost
 native/target/release/vsrustium
 ```
 
-[CI](.github/workflows/ci.yml) runs the ledger, README coverage and license checks, and `cargo test --workspace` on macOS arm64 and Linux x64 and arm64, on every push to main and pull request. Windows runs by hand in [windows.yml](.github/workflows/windows.yml) while it is paused.
+[CI](.github/workflows/ci.yml) runs repository checks on pushes to main and pull requests. [windows.yml](.github/workflows/windows.yml) builds and verifies self-contained Windows x64 and ARM64 MSI installers on pushes to main or master, version tags, and manual dispatch.
 
-`port/tools/package-app` (macOS) and `port/tools/package-linux` make the release app. How the work is tracked and checked: [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md). Community rules: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+`port/tools/package-app` (macOS), `port/tools/package-linux` (Linux packaging helper), and `port/tools/package-windows.ps1` (Windows MSI) make platform packages. How the work is tracked and checked: [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md). Community rules: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## License
 

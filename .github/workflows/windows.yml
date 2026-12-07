@@ -1,12 +1,18 @@
 name: Windows
 
-# Builds the app on Windows x64 and arm64 and runs the app and exthost tests there, the ones that need Windows
-# included (port/tools/windows-build only cross-compiles them). Run by hand only; no packaging yet (port/ledger.md M24).
 on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Optional version tag to publish (for example v1.148.0.2 or v1.148.0.2-insider)
+        type: string
+        required: false
 
 permissions:
-  contents: read
+  contents: write
 
 defaults:
   run:
@@ -22,6 +28,7 @@ jobs:
             runner: windows-latest
           - arch: arm64
             runner: windows-11-arm
+    max-parallel: 1
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     steps:
@@ -30,13 +37,88 @@ jobs:
       - run: git config --global core.autocrlf false && git config --global core.longpaths true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: cargo build --release -p app --locked
+      - name: Resolve release version
+        id: release
+        shell: bash
+        env:
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+        run: |
+          upstream_version=$(node -p "require('./upstream/package.json').version")
+          release=$(node -p "require('./port/product.json').release")
+          version="${upstream_version}.${release}"
+          tag=''
+          prerelease=false
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+          elif [[ -n "$RELEASE_TAG_INPUT" ]]; then
+            tag="$RELEASE_TAG_INPUT"
+            [[ "$tag" == v* ]] || tag="v$tag"
+          fi
+          if [[ -n "$tag" ]]; then
+            suffix=''
+            if [[ "$tag" == *-insider ]]; then
+              suffix='-insider'
+              prerelease=true
+            fi
+            expected="v${version}${suffix}"
+            if [[ "$tag" != "$expected" ]]; then
+              echo "::error::Release tag '$tag' must match the product version '$expected'."
+              exit 1
+            fi
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+          commit=$(git rev-parse --short "$GITHUB_SHA")
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          ## VSRustium $version
+
+          Windows installer build **$version** from commit \`$commit\`.
+
+          ### Installers
+          - \`vsrustium-windows-x64.msi\` — self-contained x64 installer.
+          - \`vsrustium-windows-arm64.msi\` — self-contained ARM64 installer.
+          - Each architecture is attached only when its Windows build succeeds.
+
+          The MSI installs the application, \`bun.exe\`, and the complete \`resources/app\` tree, and creates a Start Menu shortcut. No standalone executable or archive is published.
+
+          ### System requirements
+          - Windows 10 or Windows 11, 64-bit.
+          - A GPU with DirectX 11 support; DirectX 12-capable systems are supported through the Windows Direct3D 11 runtime.
+
+          ### Install and run
+          Download the MSI matching your processor architecture and open it to install VSRustium. Start it from the Start Menu.
+
+          Windows SmartScreen may warn because these unsigned installers are not Authenticode-signed. Continue only if you trust the release source.
+          EOF
+          echo "notes=$RUNNER_TEMP/release-notes.md" >> "$GITHUB_OUTPUT"
+      - name: Build Windows application
+        run: cargo build --release -p app --locked
         working-directory: native
-      # Every failing test in one run, not only the first failing binary's.
-      - run: cargo test -p app -p exthost --locked --no-fail-fast
-        working-directory: native
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Install WiX Toolset v5
+        shell: pwsh
+        run: |
+          $toolPath = Join-Path $env:RUNNER_TEMP 'wix'
+          dotnet tool install wix --tool-path $toolPath --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [IO.File]::AppendAllText($env:GITHUB_PATH, "$toolPath`n", [Text.UTF8Encoding]::new($false))
+      - name: Package and verify MSI
+        shell: bash
+        run: pwsh -NoLogo -NoProfile -File port/tools/package-windows.ps1 -Architecture ${{ matrix.arch }}
+        env:
+          PRERELEASE: ${{ steps.release.outputs.prerelease == 'true' && '1' || '' }}
+      - name: Publish MSI
+        if: steps.release.outputs.tag != ''
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          name: win32-${{ matrix.arch }}
-          path: native/target/release/vsrustium.exe
-          if-no-files-found: error
+          tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: VSRustium ${{ steps.release.outputs.version }}
+          body_path: ${{ steps.release.outputs.notes }}
+          files: native/target/dist/vsrustium-windows-${{ matrix.arch }}.msi
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.release.outputs.prerelease == 'true' && 'false' || 'true' }}

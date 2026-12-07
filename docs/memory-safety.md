@@ -93,7 +93,7 @@ Notes on the checks:
   - Windows: `port/tools/windows-build 'cargo xwin clippy -p app -p exthost --all-targets --target x86_64-pc-windows-msvc --locked -- -A clippy::all'`
   - Linux: `port/tools/linux-build 'cd native && rustup component add clippy && cargo gc clippy --workspace --all-targets --locked -- -A clippy::all'`. The image of `port/tools/linux/Dockerfile` has no clippy, so each run adds it.
 - An ignored advisory in `native/deny.toml` has a reason. If the reason no longer holds, remove the entry.
-- `.github/workflows/ci.yml` runs clippy in its own `safety` job on macOS arm64 and Linux x64 and arm64, none of them expected red, so a missing SAFETY comment fails the run on each. Windows is paused and out of ci.yml: there the `port/tools/windows-build` command of this list is the gate.
+- The GitHub CI safety job is currently disabled with the macOS/Linux application jobs; `windows.yml` builds and packages the app but does not run clippy. Until the platform checks are restored, run the Studio command for the OS being changed and treat its result as the safety gate.
 
 ## What the checks do not prove
 

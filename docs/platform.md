@@ -74,6 +74,6 @@ Run each from the checkout root. The macOS commands build on the Studio through 
 - Linux starts: `port/tools/linux-build port/tools/linux/smoke`.
 - Windows compiles: `port/tools/windows-build 'cargo gc xwin check -p app -p exthost --all-targets --target x86_64-pc-windows-msvc'`. This is a compile check only; nothing runs.
 - The SAFETY gate per OS: the three commands of [memory-safety.md](memory-safety.md), "The checks".
-- CI, after the push. `.github/workflows/ci.yml` runs on each push to `main` and each pull request: clippy's SAFETY check on macOS arm64 and Linux x64 and arm64, a smoke start on macOS arm64 and Linux x64, and `cargo test --workspace` on macOS arm64 and, under `xvfb-run`, on Linux x64 and arm64. The Linux test jobs are `continue-on-error`, so a red one does not fail the run: open the job and read it.
-- Windows tests run only in `.github/workflows/windows.yml`, started by hand (`gh workflow run windows.yml --ref <branch>`): a release build and `cargo test -p app -p exthost` on x64 and arm64. Run it for every change to a `windows.rs` file or to code under `cfg(windows)`.
-- `.github/workflows/linux.yml` builds and uploads the Linux x64 package by hand. It runs no tests.
+- CI, after the push. `.github/workflows/ci.yml` runs the repository checks; `.github/workflows/windows.yml` builds and install-smoke-tests the x64 and ARM64 Windows MSI on pushes to `main`/`master`, version tags and manual dispatch.
+- The Windows MSI smoke test checks the installed bundled files and runs both `bun.exe --version` and `vsrustium.exe --version`, then uninstalls. It does not replace `cargo test`, the GUI smoke tests, or the SAFETY clippy gate; those remain Studio commands while platform build/test jobs are disabled.
+- Linux and macOS application build workflows are currently disabled. `port/tools/linux-build` and `port/tools/windows-build` remain local Studio helpers for compiling and testing platform-specific code.
