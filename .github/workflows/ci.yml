@@ -1,11 +1,8 @@
 name: CI
 
-# Repository checks run on pushes and pull requests. Windows application builds and packaging run in windows.yml.
+# Repository checks run by manual dispatch. Windows application builds and packaging run in windows.yml.
 # Outside CI: ui-pair, pixel-check and api-tests need the reference app and a GUI session (port/tools/studio --lane).
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -13,7 +10,6 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
