@@ -28,7 +28,7 @@ jobs:
             runner: windows-latest
           - arch: arm64
             runner: windows-11-arm
-    max-parallel: 1
+      max-parallel: 1
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     steps:
