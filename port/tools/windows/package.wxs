@@ -6,7 +6,7 @@
     UpgradeCode="B4268488-6168-4C81-BBEB-44C6331DC100"
     Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer version of VSRustium is already installed." />
-    <MediaTemplate EmbedCab="yes" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="mszip" MaximumUncompressedMediaSize="200" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="$(var.InstallFolderName)" />
